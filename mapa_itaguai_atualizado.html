@@ -1,0 +1,777 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<title>Escolas e Creches de Itaguaí – Distâncias</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+<style>
+  :root { --primary: #1a4bb8; --bg: #f4f7f6; --text: #333; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: 'Segoe UI', system-ui, sans-serif; display:flex; height:100vh; background: var(--bg); color: var(--text); }
+  
+  #sidebar { width: 400px; min-width: 300px; padding:15px; box-shadow: 2px 0 10px rgba(0,0,0,0.1); z-index:1000; background:white; display:flex; flex-direction:column; overflow-y:auto;}
+  #map { flex:1; height: 100vh; }
+  
+  h1 { font-size: 1.2rem; margin:0 0 15px; color: var(--primary); border-bottom: 2px solid #eee; padding-bottom: 10px; }
+  h3 { font-size: 0.95rem; margin: 15px 0 5px; color: #555; text-transform: uppercase; letter-spacing: 0.5px;}
+  
+  select, input { width:100%; padding:10px; margin-bottom:8px; border:1px solid #ccc; border-radius:6px; font-size: 0.9rem; }
+  select:focus, input:focus { outline: none; border-color: var(--primary); }
+  
+  button { width:100%; padding:10px; margin-bottom:8px; border:none; border-radius:6px; font-weight:bold; cursor:pointer; transition: 0.2s; font-size: 0.9rem;}
+  button:hover { opacity: 0.9; transform: translateY(-1px); }
+  .btn-primary { background: var(--primary); color: white; }
+  .btn-warning { background: #e67e00; color: white; }
+  .btn-success { background: #27ae60; color: white; }
+  .btn-danger { background: #c0392b; color: white; }
+  
+  .item { padding:10px; border-bottom:1px solid #eee; font-size:.85rem; transition: background 0.2s; border-radius: 4px; }
+  .item:hover { background:#eef4ff; }
+  .item small { color:#666; display:block; margin-top: 4px; font-size: 0.8rem;}
+  .badge { display:inline-block; background:#e8f0fe; color:var(--primary); padding:2px 8px; border-radius:12px; font-size:.7rem; margin-right:6px; font-weight:bold;}
+  
+  .btn-compare { background: #fff; color: var(--primary); border: 1px solid var(--primary); padding: 4px 8px; font-size: 0.75rem; border-radius: 4px; cursor: pointer; float: right; margin-top: -20px;}
+  .btn-compare:hover { background: var(--primary); color: #fff; }
+
+  #results { flex: 1; min-height: 200px; border:1px solid #ddd; border-radius:8px; margin-top:10px; overflow-y:auto; background: #fafafa;}
+  #selectionList { height:170px; min-height:130px; flex:0 0 170px; overflow-y:auto; border:1px solid #ddd; border-radius:6px; padding:6px; margin-bottom:8px; }
+  #selectionList label { cursor:pointer; }
+  #status { font-size: 0.85rem; color: #666; margin-bottom: 10px; padding: 8px; background: #eef; border-radius: 6px; border-left: 4px solid var(--primary); }
+  
+  .leaflet-popup-content { font-family: 'Segoe UI', sans-serif; }
+</style>
+</head>
+<body>
+<div id="sidebar">
+  <h1>📍 Escolas e Creches de Itaguaí</h1>
+  <div id="status">✅ 64 unidades carregadas. 8 rotas cadastradas.</div>
+  
+  <h3>Filtros</h3>
+  <input id="search" placeholder="🔍 Buscar por nome da unidade...">
+  
+  <select id="filterType">
+    <option value="">Todas as Categorias</option>
+    <option value="Creche">Creches (C.M.)</option>
+    <option value="Escola">Escolas (E.M. / CIEP)</option>
+    <option value="CEI">CEI</option>
+    <option value="CEMAEE">CEMAEE</option>
+  </select>
+
+  <select id="filterBairro">
+    <option value="">Todos os Bairros</option>
+  </select>
+
+  <h3>Rotas das Unidades</h3>
+  <select id="filterRota">
+    <option value="">— Selecione uma rota —</option>
+  </select>
+  <button id="btnRota" class="btn-primary">🗺️ Exibir rota selecionada</button>
+  <button id="btnClearRota" class="btn-danger">Limpar rota</button>
+  <h3>Planejar sequência de visitas</h3>
+  <p style="font-size:.8rem;color:#666;margin:0 0 8px">Marque unidades da lista filtrada ou selecione uma rota. Depois escolha onde começar.</p>
+  <div id="selectionList"></div>
+  <label for="routeStart" style="font-size:.82rem;font-weight:600">Começar por esta unidade</label>
+  <select id="routeStart"><option value="">— Escolha o ponto de partida —</option></select>
+  <button id="btnPlanRoute" class="btn-success">🚗 Sugerir melhor sequência</button>
+
+  <h3>Análise de Distância</h3>
+  <select id="origin"><option value="">— Escolha a Origem —</option></select>
+  
+  <div style="display: flex; gap: 10px;">
+      <input id="radius" type="number" value="2" step="0.5" min="0.1" placeholder="Raio (km)" style="width: 40%;">
+      <button id="btnNear" class="btn-warning" style="width: 60%; margin-bottom:8px;">Ver no Raio</button>
+  </div>
+  
+  <button id="btnAll" class="btn-primary">📊 Ranking Geral (Todas)</button>
+  <button id="btnExport" class="btn-success">⬇️ Baixar Planilha (CSV)</button>
+  <button id="btnClearCompare" class="btn-danger" style="display:none; margin-top: 5px;">🧹 Limpar Linhas</button>
+  
+  <h3>Resultados</h3>
+  <div id="results"></div>
+</div>
+<div id="map"></div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+// ==========================================
+// 1. BASE DE DADOS
+// ==========================================
+const DB_UNIDADES = [
+  { nome: "C.M. Aparecida Azedo", tipo: "Creche", lat: -22.8583508, lon: -43.7798694, bairro: "Vista Alegre" },
+  { nome: "C.M. Danielle Batista (26 de Dezembro)", tipo: "Creche", lat: -22.8569569, lon: -43.7567421, bairro: "26 de Dezembro" },
+  { nome: "C.M. Edson Cruz Amado", tipo: "Creche", lat: -22.8734398, lon: -43.7642426, bairro: "Jardim América" },
+  { nome: "C.M. Euclydes José Borges", tipo: "Creche", lat: -22.858119, lon: -43.7858599, bairro: "Engenho" },
+  { nome: "C.M. Florentino Elias", tipo: "Creche", lat: -22.818535, lon: -43.759707, bairro: "Parque Primavera" },
+  { nome: "C.M. Francisco Xavier", tipo: "Creche", lat: -22.866785, lon: -43.788616, bairro: "Engenho" },
+  { nome: "C.M. Maria Eduviges do Rosario Silva (Brisamar)", tipo: "Creche", lat: -22.883249, lon: -43.8180897, bairro: "Brisamar" },
+  { nome: "C.M. Maria Rosa Gomes do Nascimento", tipo: "Creche", lat: -22.8384411, lon: -43.7945529, bairro: "Teixeira" },
+  { nome: "C.M. Prof. Eliane Lopes Barbosa", tipo: "Creche", lat: -22.8974334, lon: -43.8550543, bairro: "Vila Geni" },
+  { nome: "C.M. Prof. Goethe Coutinho Madruga", tipo: "Creche", lat: -22.8760968, lon: -43.7941122, bairro: "Jardim Mar" },
+  { nome: "C.M. Prof. Joaquim Inouê", tipo: "Creche", lat: -22.8090235, lon: -43.7595135, bairro: "Gleba A - Chaperó" },
+  { nome: "C.M. Prof. Maria Cristina Padela", tipo: "Creche", lat: -22.8617939, lon: -43.770806, bairro: "Parque Paraíso" },
+  { nome: "C.M. Prof. Maria de Lurdes", tipo: "Creche", lat: -22.8605146, lon: -43.7688067, bairro: "Vila Ibirapitanga" },
+  { nome: "C.M. Prof. Renato Barbosa Ladislau", tipo: "Creche", lat: -22.8692983, lon: -43.8085979, bairro: "Leandro" },
+  { nome: "C.M. Prof. Rita Ferreira Feijó", tipo: "Creche", lat: -22.8970788, lon: -43.8443863, bairro: "Vila Geny" },
+  { nome: "C.M. Tânia Mara Mota Menezes", tipo: "Creche", lat: -22.8756426, lon: -43.8195003, bairro: "Brisamar" },
+  { nome: "C.M. Teresinha de Jesus Campos de Farias", tipo: "Creche", lat: -22.8389356, lon: -43.714625, bairro: "Piranema" },
+  { nome: "C.M. Ver. José Antônio Carrasco", tipo: "Creche", lat: -22.8542866, lon: -43.7693697, bairro: "Estrela do Céu" },
+  { nome: "CEI", tipo: "CEI", lat: -22.8686739, lon: -43.7889103, bairro: "Centro" },
+  { nome: "CEMAEE", tipo: "CEMAEE", lat: -22.8745774, lon: -43.7758478, bairro: "Centro" },
+  { nome: "C.M. Senador Teotônio Vilella", tipo: "Escola", lat: -22.8677957, lon: -43.7754865, bairro: "Centro" },
+  { nome: "CIEP 300", tipo: "Escola", lat: -22.8654497, lon: -43.7537378, bairro: "Santana" },
+  { nome: "CIEP 496", tipo: "Escola", lat: -22.874925, lon: -43.7702491, bairro: "Monte Serrat" },
+  { nome: "CIEP 497", tipo: "Escola", lat: -22.8662757, lon: -43.7883906, bairro: "Engenho" },
+  { nome: "E.E.M. Camilo Cuquejo", tipo: "Escola", lat: -22.8445235, lon: -43.8582217, bairro: "Mazomba" },
+  { nome: "E.E.M. Carmem Menezes Direito", tipo: "Escola", lat: -22.8778069, lon: -43.8136472, bairro: "Brisamar" },
+  { nome: "E.E.M. Chaperó", tipo: "Escola", lat: -22.8032343, lon: -43.7789338, bairro: "Chaperó" },
+  { nome: "E.E.M. Fazenda Santa Cândida", tipo: "Escola", lat: -22.846791, lon: -43.8147572, bairro: "Santa Cândida" },
+  { nome: "E.E.M. Mazomba (Dr. Jorge Abrahão)", tipo: "Escola", lat: -22.8622688, lon: -43.8854982, bairro: "Mazomba" },
+  { nome: "E.E.M. Taciano Basílio", tipo: "Escola", lat: -22.7395634, lon: -43.8141954, bairro: "Saco da Prata" },
+  { nome: "E.M. Alexandre Ignacio", tipo: "Escola", lat: -22.7591032, lon: -43.7890219, bairro: "Ibituporanga" },
+  { nome: "E.M. Antônio Tupinambá", tipo: "Escola", lat: -22.8678679, lon: -43.7923871, bairro: "Vila Margarida" },
+  { nome: "E.M. Amauri Ferreira", tipo: "Escola", lat: -22.8964446, lon: -43.8445906, bairro: "Vila Geny" },
+  { nome: "E.M. Argentina Coutinho", tipo: "Escola", lat: -22.8753518, lon: -43.8188538, bairro: "Brisamar" },
+  { nome: "E.M. Coronel Alziro Santiago", tipo: "Escola", lat: -22.857697, lon: -43.8622784, bairro: "Mazomba" },
+  { nome: "E.M. das Acácias", tipo: "Escola", lat: -22.8336604, lon: -43.766434, bairro: "Parque Primavera" },
+  { nome: "E.M. Eider Ribeiro Dantas", tipo: "Escola", lat: -22.8830913, lon: -43.8171876, bairro: "Brisamar" },
+  { nome: "E.M. Elmira Figueira", tipo: "Escola", lat: -22.8536018, lon: -43.7679798, bairro: "Estrela do Céu" },
+  { nome: "E.M. Elmo Baptista Coelho", tipo: "Escola", lat: -22.9189018, lon: -43.8501279, bairro: "Ilha da Madeira" },
+  { nome: "E.M. Fusao Fukamati", tipo: "Escola", lat: -22.8088913, lon: -43.7597593, bairro: "Gleba A - Chaperó" },
+  { nome: "E.M. João Vicente Soares", tipo: "Escola", lat: -22.8605267, lon: -43.7687946, bairro: "Vila Ibirapitanga" },
+  { nome: "E.M. Jorge Flores da Silva", tipo: "Escola", lat: -22.8641878, lon: -43.8002398, bairro: "Jardim Weda" },
+  { nome: "E.M. Oscar José de Souza", tipo: "Escola", lat: -22.8646556, lon: -43.7555019, bairro: "Santana" },
+  { nome: "E.M. Pref. Otoni Rocha", tipo: "Escola", lat: -22.8639601, lon: -43.7812976, bairro: "Centro" },
+  { nome: "E.M. Pref. Wilson Pedro Francisco", tipo: "Escola", lat: -22.8577943, lon: -43.7815438, bairro: "Vista Alegre" },
+  { nome: "E.M. Prof. Marianilde Siqueira", tipo: "Escola", lat: -22.8757741, lon: -43.794072, bairro: "Jardim Mar" },
+  { nome: "E.M. Prof. Yolanda Rangel Pereira", tipo: "Escola", lat: -22.858352, lon: -43.7860809, bairro: "Engenho" },
+  { nome: "E.M. Padre Rafael Scarfó", tipo: "Escola", lat: -22.8734326, lon: -43.7891333, bairro: "Vila Margarida" },
+  { nome: "E.M. Pref. Abeilard Goulart de Souza", tipo: "Escola", lat: -22.863334, lon: -43.7721049, bairro: "Parque Paraíso" },
+  { nome: "E.M. Profª Maria Guilhermina de Souza Freire", tipo: "Escola", lat: -22.8695694, lon: -43.808565, bairro: "Leandro" },
+  { nome: "E.M. Prof. Severina Dos Ramos de Sousa", tipo: "Escola", lat: -22.8994596, lon: -43.8617181, bairro: "Vila Geny" },
+  { nome: "E.M. Renato Gonçalves Martins", tipo: "Escola", lat: -22.8279491, lon: -43.744269, bairro: "Chaperó" },
+  { nome: "E.M. Santa Rosa", tipo: "Escola", lat: -22.8065586, lon: -43.7423286, bairro: "Santa Rosa" },
+  { nome: "E.M. São Sebastião", tipo: "Escola", lat: -22.8111032, lon: -43.8095204, bairro: "Raiz da Serra" },
+  { nome: "E.M. Severino Salustiano", tipo: "Escola", lat: -22.8387472, lon: -43.7945031, bairro: "Teixeira" },
+  { nome: "E.M. Sylvia Souza Siquineli", tipo: "Escola", lat: -22.8083498, lon: -43.7708415, bairro: "Gleba B - Chaperó" },
+  { nome: "E.M. Tereza de Araújo Sagário", tipo: "Escola", lat: -22.8583942, lon: -43.7583999, bairro: "Ibirapitanga" },
+  { nome: "E.M. Ver. Americo R. Amorim", tipo: "Escola", lat: -22.903098, lon: -43.874651, bairro: "Itimirim" },
+  { nome: "E.M. Ver. José Galliaço Prata", tipo: "Escola", lat: -22.8486472, lon: -43.7862035, bairro: "Amendoeira" },
+  { nome: "E.M. Ver. Prof. Arthur Brito de Castro", tipo: "Escola", lat: -22.8383201, lon: -43.7148368, bairro: "Piranema" },
+  { nome: "E.M. Ver. Taciano Fernandes Nunes", tipo: "Escola", lat: -22.8730463, lon: -43.800151, bairro: "Jamelão" },
+  { nome: "E.M.E.I. Hypólito Vieira de Carvalho", tipo: "Escola", lat: -22.8678169, lon: -43.7612953, bairro: "Jardim América" },
+  { nome: "E.M.E.I. Monteiro Lobato", tipo: "Escola", lat: -22.8747203, lon: -43.7699899, bairro: "Monte Serrat" },
+  { nome: "E.M.E.I. Pref. Isoldackson Cruz de Brito", tipo: "Escola", lat: -22.8034663, lon: -43.7783147, bairro: "Gleba B - Chaperó" }
+];
+
+
+// ==========================================
+// 1.1 ROTAS DE DISTRIBUIÇÃO DAS UNIDADES
+// Os nomes são associados à base DB_UNIDADES por correspondência normalizada.
+const ROTAS_UNIDADES = {
+  "CENTRO A": [
+    "E.M. Prof. Marianilde Siqueira",
+    "C.M. Prof. Goethe Coutinho Madruga",
+    "CEMAEE",
+    "E.M.E.I. Monteiro Lobato",
+    "CIEP 496",
+    "C.M. Edson Cruz Amado",
+    "E.M. Ver. Taciano Fernandes Nunes",
+    "E.M.E.I. Hypólito Vieira de Carvalho",
+    "E.M. Padre Rafael Scarfó",
+    "CIEP 300",
+    "E.M. Oscar José de Souza",
+    "C.M. Senador Teotônio Vilella",
+    "E.M. Pref. Abeilard Goulart de Souza",
+    "E.E.M. Fazenda Santa Cândida",
+    "E.M. Ver. José Galliaço Prata",
+    "C.M. Maria Rosa Gomes do Nascimento"
+  ],
+  "CENTRO B": [
+    "E.M. Pref. Otoni Rocha",
+    "C.M. Aparecida Azedo",
+    "E.M. Prof. Yolanda Rangel Pereira",
+    "E.M. Pref. Wilson Pedro Francisco",
+    "C.M. Euclydes José Borges",
+    "CIEP 497",
+    "C.M. Francisco Xavier",
+    "CEI",
+    "E.M. Antônio Tupinambá",
+    "C.M. Prof. Maria de Lurdes",
+    "C.M. Prof. Maria Cristina Padela",
+    "E.M. João Vicente Soares"
+  ],
+  "CHAPERÓ": [
+    "E.M.E.I. Pref. Isoldackson Cruz de Brito",
+    "E.M. Fusao Fukamati",
+    "C.M. Florentino Elias",
+    "E.E.M. Chaperó",
+    "E.M. Renato Gonçalves Martins",
+    "E.M. Santa Rosa",
+    "C.M. Prof. Joaquim Inouê",
+    "C.M. Ver. José Antônio Carrasco",
+    "E.M. Elmira Figueira",
+    "C.M. Danielle Batista (26 de Dezembro)",
+    "E.M. Tereza de Araújo Sagário",
+    "E.M. Sylvia Souza Siquineli",
+    "E.M. das Acácias"
+  ],
+  "TEIXEIRA": [
+    "E.M. Jorge Flores da Silva",
+    "E.M. Severino Salustiano",
+    "E.M. São Sebastião"
+  ],
+  "MAZOMBA": [
+    "E.E.M. Camilo Cuquejo",
+    "E.M. Coronel Alziro Santiago",
+    "E.E.M. Mazomba (Dr. Jorge Abrahão)",
+    "E.M. Profª Maria Guilhermina de Souza Freire",
+    "C.M. Prof. Renato Barbosa Ladislau"
+  ],
+  "VILA GENI / COROA GRANDE / BRISAMAR": [
+    "E.M. Argentina Coutinho",
+    "C.M. Tânia Mara Mota Menezes",
+    "E.M. Ver. Americo R. Amorim",
+    "E.M. Prof. Severina Dos Ramos de Sousa",
+    "C.M. Prof. Eliane Lopes Barbosa",
+    "C.M. Prof. Rita Ferreira Feijó",
+    "E.M. Amauri Ferreira",
+    "E.M. Elmo Baptista Coelho",
+    "C.M. Maria Eduviges do Rosario Silva (Brisamar)",
+    "E.M. Eider Ribeiro Dantas",
+    "E.E.M. Carmem Menezes Direito"
+  ],
+  "COMPLEXO PIRANEMA": [
+    "E.M. Ver. Prof. Arthur Brito de Castro",
+    "C.M. Teresinha de Jesus Campos de Farias"
+  ],
+  "SERRA": [
+    "E.M. Alexandre Ignacio",
+    "E.E.M. Taciano Basílio"
+  ]
+};
+
+function normalizarNome(valor) {
+  return valor.toLowerCase().normalize("NFD")
+    .replace(/[\\u0300-\\u036f]/g, "")
+    .replace(/[^a-z0-9]/g, "");
+}
+
+function unidadesDaRota(nomeRota) {
+  const nomes = ROTAS_UNIDADES[nomeRota] || [];
+  return nomes.map(nome => {
+    const chave = normalizarNome(nome);
+    return DB_UNIDADES.find(u => normalizarNome(u.nome) === chave);
+  }).filter(Boolean);
+}
+
+// ==========================================
+// 2. FUNÇÕES E LÓGICA
+// ==========================================
+function haversine(a, b) {
+  const R = 6371;
+  const dLat = (b.lat - a.lat) * Math.PI/180;
+  const dLon = (b.lon - a.lon) * Math.PI/180;
+  const la1 = a.lat * Math.PI/180, la2 = b.lat * Math.PI/180;
+  const h = Math.sin(dLat/2)**2 + Math.cos(la1)*Math.cos(la2)*Math.sin(dLon/2)**2;
+  return 2 * R * Math.asin(Math.sqrt(h));
+}
+
+let map, layerGroup, originMarker, radiusCircle;
+let compareLines = []; 
+let origin = null;
+let plannedRouteLayer = null;
+let selectedUnits = new Set();
+
+function initMap() {
+  map = L.map("map").setView([-22.8545, -43.8162], 12);
+  L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', {
+    attribution: 'Tiles &copy; Esri',
+    maxZoom: 19
+  }).addTo(map);
+  layerGroup = L.layerGroup().addTo(map);
+}
+
+function initUI() {
+  const selOrigin = document.getElementById("origin");
+  const selBairro = document.getElementById("filterBairro");
+  
+  // Popula Selects
+  DB_UNIDADES.sort((a,b)=>a.nome.localeCompare(b.nome)).forEach(u => {
+    selOrigin.innerHTML += `<option value="${u.nome}">${u.nome} (${u.tipo})</option>`;
+  });
+
+  updateBairroSelect();
+
+  // FUNCIONALIDADE 1: Filtro cruzado (ao mudar bairro, a origem também filtra)
+  document.getElementById("search").addEventListener("input", () => {
+    renderAll();
+    updateOriginSelect();
+  });
+  document.getElementById("filterType").addEventListener("change", () => {
+    renderAll();
+    updateOriginSelect();
+  });
+  document.getElementById("filterBairro").addEventListener("change", () => {
+    renderAll();
+    updateOriginSelect(); 
+  });
+  
+  selOrigin.addEventListener("change", (e) => {
+    origin = DB_UNIDADES.find(u => u.nome === e.target.value) || null;
+    document.getElementById("results").innerHTML = "";
+    clearCompareLines(); 
+    drawOrigin();
+  });
+
+  document.getElementById("btnNear").addEventListener("click", withinRadius);
+  document.getElementById("btnAll").addEventListener("click", rankingAll);
+  document.getElementById("btnExport").addEventListener("click", exportCSV);
+  document.getElementById("btnClearCompare").addEventListener("click", clearCompareLines);
+  document.getElementById("btnRota").addEventListener("click", exibirRotaSelecionada);
+  document.getElementById("btnClearRota").addEventListener("click", limparRotaSelecionada);
+  document.getElementById("btnPlanRoute").addEventListener("click", planejarSequencia);
+  document.getElementById("filterRota").addEventListener("change", () => {
+    document.getElementById("results").innerHTML = "";
+    renderRouteStartSelect();
+    renderSelectionList();
+    updateOriginSelect();
+  });
+  updateRouteSelect();
+  renderSelectionList();
+}
+
+function unidadesFiltradas() {
+  const term = document.getElementById("search").value.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"");
+  const tipo = document.getElementById("filterType").value;
+  const bairro = document.getElementById("filterBairro").value;
+  return DB_UNIDADES.filter(u => {
+    const nome = u.nome.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"");
+    const matchTipo = !tipo || (tipo === "CEMAEE" || tipo === "CEI" ? u.tipo === tipo : u.tipo === tipo);
+    return (!term || nome.includes(term)) && matchTipo && (!bairro || u.bairro === bairro);
+  });
+}
+
+function unidadesDaSelecaoAtual() {
+  const filtradas = unidadesFiltradas();
+  const rota = document.getElementById("filterRota").value;
+  if (!rota) return filtradas;
+  const nomesRota = new Set(unidadesDaRota(rota).map(u => u.nome));
+  return filtradas.filter(u => nomesRota.has(u.nome));
+}
+
+function updateBairroSelect() {
+  const sel = document.getElementById("filterBairro");
+  if (!sel) return;
+  const atual = sel.value;
+  const term = document.getElementById("search").value.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"");
+  const tipo = document.getElementById("filterType").value;
+  const bairros = [...new Set(DB_UNIDADES.filter(u => {
+    const nome = u.nome.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"");
+    const correspondeTipo = !tipo || u.tipo === tipo;
+    return correspondeTipo && (!term || nome.includes(term));
+  }).map(u => u.bairro))].sort((a,b) => a.localeCompare(b));
+  sel.innerHTML = '<option value="">Todos os Bairros</option>' + bairros.map(b => `<option value="${b}">${b}</option>`).join("");
+  if (bairros.includes(atual)) sel.value = atual;
+}
+
+function renderSelectionList() {
+  const el = document.getElementById("selectionList");
+  if (!el) return;
+  const rota = document.getElementById("filterRota").value;
+  const unidades = unidadesDaSelecaoAtual();
+  if (rota) {
+    el.innerHTML = unidades.map((u, i) => `<div style="font-size:.8rem;padding:3px"><span class="badge">${i + 1}</span>${u.nome}</div>`).join("") || '<small>Nenhuma unidade da rota corresponde aos filtros atuais.</small>';
+    renderRouteStartSelect();
+    return;
+  }
+  el.innerHTML = unidades.map(u => `<label style="display:block;font-size:.8rem;padding:3px"><input type="checkbox" data-unit="${u.nome}" ${selectedUnits.has(u.nome) ? "checked" : ""} style="width:auto;margin:0 6px 0 0">${u.nome}</label>`).join("") || '<small>Nenhuma unidade corresponde aos filtros.</small>';
+  el.querySelectorAll('input[type="checkbox"]').forEach(cb => cb.addEventListener("change", e => {
+    if (e.target.checked) selectedUnits.add(e.target.dataset.unit);
+    else selectedUnits.delete(e.target.dataset.unit);
+    renderRouteStartSelect();
+  }));
+  renderRouteStartSelect();
+}
+
+function updateRouteSelect() {
+  const sel = document.getElementById("filterRota");
+  const anterior = sel.value;
+  const filtradas = unidadesFiltradas();
+  const rotas = Object.keys(ROTAS_UNIDADES).map(nome => ({
+    nome,
+    unidades: unidadesDaRota(nome).filter(u => filtradas.some(f => f.nome === u.nome))
+  })).filter(r => r.unidades.length);
+  sel.innerHTML = '<option value="">— Selecione uma rota —</option>' + rotas.map(r => `<option value="${r.nome}">${r.nome} (${r.unidades.length})</option>`).join("");
+  if (rotas.some(r => r.nome === anterior)) sel.value = anterior;
+  else if (anterior) document.getElementById("results").innerHTML = "";
+  renderRouteStartSelect();
+}
+
+function renderRouteStartSelect() {
+  const sel = document.getElementById("routeStart");
+  if (!sel) return;
+  const rota = document.getElementById("filterRota").value;
+  const disponiveis = unidadesDaSelecaoAtual();
+  const anterior = sel.value;
+  const candidatos = disponiveis;
+  sel.innerHTML = '<option value="">— Escolha o ponto de partida —</option>' + candidatos.map(u => `<option value="${u.nome}">${u.nome}</option>`).join("");
+  if (candidatos.some(u => u.nome === anterior)) sel.value = anterior;
+  else if (origin && candidatos.some(u => u.nome === origin.nome)) sel.value = origin.nome;
+  else if (rota && candidatos.length) sel.value = candidatos[0].nome;
+}
+
+function updateOriginSelect() {
+  const selOrigin = document.getElementById("origin");
+  const filtrados = unidadesDaSelecaoAtual();
+
+  selOrigin.innerHTML = '<option value="">— Escolha a Origem —</option>';
+  filtrados.sort((a,b)=>a.nome.localeCompare(b.nome)).forEach(u => {
+    selOrigin.innerHTML += `<option value="${u.nome}">${u.nome} (${u.tipo})</option>`;
+  });
+  
+  if (origin && !filtrados.find(u => u.nome === origin.nome)) {
+      origin = null;
+      clearCompareLines();
+      if (originMarker) map.removeLayer(originMarker);
+  } else if (origin) {
+      selOrigin.value = origin.nome;
+  }
+}
+
+function clearCompareLines() {
+    compareLines.forEach(item => map.removeLayer(item));
+    compareLines = [];
+    document.getElementById("btnClearCompare").style.display = "none";
+}
+
+function renderAll() {
+  updateBairroSelect();
+  const term = document.getElementById("search").value.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"");
+  const tipo = document.getElementById("filterType").value;
+  const bairro = document.getElementById("filterBairro").value;
+  
+  layerGroup.clearLayers();
+  if (plannedRouteLayer) { map.removeLayer(plannedRouteLayer); plannedRouteLayer = null; }
+  
+  const filtrados = DB_UNIDADES.filter(u => {
+    const nomeNorm = u.nome.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"");
+    const matchTerm = !term || nomeNorm.includes(term);
+    const matchTipo = !tipo || (
+      tipo === "CEMAEE" ? (u.tipo === "CEMAEE" && u.nome === "CEMAEE") :
+      tipo === "CEI" ? (u.tipo === "CEI" && u.nome === "CEI") :
+      u.tipo === tipo
+    );
+    const matchBairro = !bairro || u.bairro === bairro;
+    return matchTerm && matchTipo && matchBairro;
+  });
+  
+  filtrados.forEach(drawMarker);
+  if (originMarker) map.addLayer(originMarker);
+  if (radiusCircle) map.addLayer(radiusCircle);
+  compareLines.forEach(line => map.addLayer(line));
+  updateRouteSelect();
+  renderSelectionList();
+}
+
+
+function exibirRotaSelecionada() {
+  const nomeRota = document.getElementById("filterRota").value;
+  if (!nomeRota) return alert("Selecione uma rota.");
+  const filtradas = unidadesFiltradas();
+  const unidades = unidadesDaRota(nomeRota).filter(u => filtradas.some(f => f.nome === u.nome));
+
+  layerGroup.clearLayers();
+  if (plannedRouteLayer) { map.removeLayer(plannedRouteLayer); plannedRouteLayer = null; }
+  clearCompareLines();
+  if (originMarker) map.removeLayer(originMarker);
+  if (radiusCircle) map.removeLayer(radiusCircle);
+
+  unidades.forEach(drawMarker);
+  if (unidades.length) {
+    const bounds = L.latLngBounds(unidades.map(u => [u.lat, u.lon]));
+    map.fitBounds(bounds, { padding: [40, 40] });
+  }
+
+  const naoLocalizadas = ROTAS_UNIDADES[nomeRota].filter(nome =>
+    !DB_UNIDADES.some(u => normalizarNome(u.nome) === normalizarNome(nome))
+  );
+
+  document.getElementById("results").innerHTML =
+    `<div class="item" style="background:#eef4ff;font-weight:bold;color:var(--primary)">
+      Rota ${nomeRota} — ${unidades.length} unidades encontradas
+    </div>` +
+    unidades.map((u, i) => `<div class="item">
+      <span class="badge">${i + 1}</span><b>${u.nome}</b>
+      <small>📍 ${u.bairro}</small>
+    </div>`).join("") +
+    (naoLocalizadas.length ? `<div class="item" style="color:#b00">
+      <b>Unidades sem correspondência na base:</b><small>${naoLocalizadas.join("<br>")}</small>
+    </div>` : "");
+}
+
+function limparRotaSelecionada() {
+  document.getElementById("filterRota").value = "";
+  renderAll();
+  updateOriginSelect();
+  if (plannedRouteLayer) { map.removeLayer(plannedRouteLayer); plannedRouteLayer = null; }
+  document.getElementById("results").innerHTML = "";
+}
+
+function drawMarker(u) {
+  let cor = "blue";
+  if (u.tipo === "Creche") cor = "green";
+  if (u.tipo === "Escola") cor = "orange";
+  if (u.tipo === "CEI") cor = "violet";
+  
+  const m = L.marker([u.lat, u.lon], { 
+      icon: L.icon({
+        iconUrl: `https://raw.githubusercontent.com/pointhi/leaflet-color-markers/master/img/marker-icon-2x-${cor}.png`,
+        shadowUrl: "https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/images/marker-shadow.png",
+        iconSize:[25,41], iconAnchor:[12,41], shadowSize:[41,41]
+      })
+  }).addTo(layerGroup);
+  
+  m.bindPopup(`<b>${u.nome}</b><br><span class="badge">${u.tipo}</span><br><small>Bairro: ${u.bairro}</small>`);
+  m.bindTooltip(u.nome, {direction: 'top', offset: [0, -35]}); 
+  
+  m.on("click", () => {
+    document.getElementById("origin").value = u.nome;
+    origin = u; 
+    clearCompareLines();
+    drawOrigin(); 
+  });
+}
+
+function drawOrigin() {
+  if (originMarker) map.removeLayer(originMarker);
+  if (radiusCircle) map.removeLayer(radiusCircle);
+  if (!origin) return;
+  
+  const redIcon = L.icon({
+    iconUrl: "https://raw.githubusercontent.com/pointhi/leaflet-color-markers/master/img/marker-icon-2x-red.png",
+    shadowUrl: "https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/images/marker-shadow.png",
+    iconSize:[25,41], iconAnchor:[12,41], shadowSize:[41,41]
+  });
+  
+  originMarker = L.marker([origin.lat, origin.lon], { icon: redIcon }).addTo(map).bindPopup(`<b>Origem:</b> ${origin.nome}`).openPopup();
+  
+  const r = parseFloat(document.getElementById("radius").value) || 0;
+  if (r > 0) radiusCircle = L.circle([origin.lat, origin.lon], { radius: r*1000, color:"#1a4bb8", fillOpacity:0.08 }).addTo(map);
+  map.setView([origin.lat, origin.lon], 13);
+}
+
+function rankingAll() {
+  if (!origin) return alert("Escolha uma unidade de origem no menu.");
+  const arr = unidadesDaSelecaoAtual()
+    .filter(u => u.nome !== origin.nome)
+    .map(u => ({ ...u, dist: haversine(origin, u) }))
+    .sort((a,b)=>a.dist-b.dist);
+  showResults(arr, `Ranking a partir de <b>${origin.nome}</b>`);
+  return arr;
+}
+
+function withinRadius() {
+  if (!origin) return alert("Escolha uma unidade de origem.");
+  const r = parseFloat(document.getElementById("radius").value) || 0;
+  if (r <= 0) return alert("Defina um raio maior que zero.");
+  
+  drawOrigin(); 
+  
+  const arr = unidadesDaSelecaoAtual()
+    .filter(u => u.nome !== origin.nome)
+    .map(u => ({ ...u, dist: haversine(origin, u) }))
+    .filter(u => u.dist <= r)
+    .sort((a,b)=>a.dist-b.dist);
+    
+  showResults(arr, `Até <b>${r} km</b> de <b>${origin.nome}</b>`);
+  
+  layerGroup.clearLayers();
+  if (plannedRouteLayer) { map.removeLayer(plannedRouteLayer); plannedRouteLayer = null; }
+  arr.forEach(u => {
+    L.circleMarker([u.lat,u.lon], { radius:8, color:"#e67e00", fillColor:"#f39c12", fillOpacity:1, weight: 2 })
+      .addTo(layerGroup).bindPopup(`<b>${u.nome}</b><br><b style="color:#e67e00">${u.dist.toFixed(2)} km</b>`)
+      .bindTooltip(u.nome, {direction: 'top', offset: [0, -10]});
+  });
+}
+
+async function planejarSequencia() {
+  const rota = document.getElementById("filterRota").value;
+  const filtradas = unidadesDaSelecaoAtual();
+  let paradas = rota
+    ? filtradas
+    : DB_UNIDADES.filter(u => selectedUnits.has(u.nome) && filtradas.some(f => f.nome === u.nome));
+  const nomeInicio = document.getElementById("routeStart").value;
+  const inicio = filtradas.find(u => u.nome === nomeInicio);
+  if (!inicio) return alert("Escolha a unidade por onde deseja começar.");
+  if (!paradas.some(u => u.nome === inicio.nome)) paradas.unshift(inicio);
+  if (paradas.length < 2) return alert("Marque pelo menos uma unidade além do ponto de partida.");
+  paradas = [inicio, ...paradas.filter(u => u.nome !== inicio.nome)];
+  if (paradas.length > 100) return alert("O serviço de rotas aceita até 100 pontos por solicitação.");
+
+  const botao = document.getElementById("btnPlanRoute");
+  botao.disabled = true;
+  botao.textContent = "Calculando sequência...";
+  try {
+    const coords = paradas.map(u => `${u.lon},${u.lat}`).join(";");
+    const tabela = await fetch(`https://router.project-osrm.org/table/v1/driving/${coords}?annotations=duration`).then(r => r.json());
+    if (tabela.code !== "Ok" || !tabela.durations) throw new Error("Não foi possível calcular os tempos entre as unidades.");
+
+    const tempoTotal = caminho => caminho.slice(1).reduce((total, atual, i) => total + (tabela.durations[caminho[i]][atual] ?? Infinity), 0);
+    let melhorOrdem = null, melhorTempo = Infinity;
+
+    // Busca multi-início: gera várias rotas abertas e melhora cada uma com 2-opt e realocação.
+    // Isso reduz a dependência de uma única escolha gulosa nas primeiras paradas.
+    for (let tentativa = 0; tentativa < 8; tentativa++) {
+      const ordem = [0], restantes = new Set(paradas.map((_, i) => i).slice(1));
+      while (restantes.size) {
+        const atual = ordem[ordem.length - 1];
+        const candidatas = [...restantes].sort((a,b) => (tabela.durations[atual][a] ?? Infinity) - (tabela.durations[atual][b] ?? Infinity));
+        const faixa = Math.min(candidatas.length, tentativa === 0 ? 1 : Math.min(4, 1 + tentativa % 4));
+        const prox = candidatas[Math.floor(Math.random() * faixa)];
+        ordem.push(prox); restantes.delete(prox);
+      }
+
+      for (let ciclo = 0; ciclo < 40; ciclo++) {
+        let melhorVizinho = null, custoAtual = tempoTotal(ordem), custoVizinho = custoAtual;
+        for (let i = 1; i < ordem.length - 1; i++) for (let j = i + 1; j < ordem.length; j++) {
+          const candidata = [...ordem];
+          candidata.splice(i, j - i + 1, ...ordem.slice(i, j + 1).reverse());
+          const custo = tempoTotal(candidata);
+          if (custo + 1 < custoVizinho) { melhorVizinho = candidata; custoVizinho = custo; }
+        }
+        if (!melhorVizinho) break;
+        ordem.splice(0, ordem.length, ...melhorVizinho);
+      }
+
+      for (let ciclo = 0; ciclo < 25; ciclo++) {
+        let melhorVizinho = null, custoVizinho = tempoTotal(ordem);
+        for (let i = 1; i < ordem.length; i++) for (let j = 1; j < ordem.length; j++) {
+          if (i === j) continue;
+          const candidata = [...ordem], [parada] = candidata.splice(i, 1);
+          candidata.splice(j, 0, parada);
+          const custo = tempoTotal(candidata);
+          if (custo + 1 < custoVizinho) { melhorVizinho = candidata; custoVizinho = custo; }
+        }
+        if (!melhorVizinho) break;
+        ordem.splice(0, ordem.length, ...melhorVizinho);
+      }
+
+      const custoFinal = tempoTotal(ordem);
+      if (custoFinal < melhorTempo) { melhorOrdem = [...ordem]; melhorTempo = custoFinal; }
+    }
+    if (!melhorOrdem || !Number.isFinite(melhorTempo)) throw new Error("Não foi possível conectar todas as unidades por ruas.");
+    const ordenadas = melhorOrdem.map(i => paradas[i]);
+    const coordsOrdenadas = ordenadas.map(u => `${u.lon},${u.lat}`).join(";");
+    const percurso = await fetch(`https://router.project-osrm.org/route/v1/driving/${coordsOrdenadas}?overview=full&geometries=geojson`).then(r => r.json());
+    if (percurso.code !== "Ok" || !percurso.routes?.length) throw new Error("Não foi possível desenhar o trajeto.");
+    if (plannedRouteLayer) map.removeLayer(plannedRouteLayer);
+    const route = percurso.routes[0];
+    plannedRouteLayer = L.layerGroup().addTo(map);
+    L.geoJSON(route.geometry, { style: { color: "#7b2cbf", weight: 5, opacity: .85 } }).addTo(plannedRouteLayer);
+    ordenadas.forEach((u, i) => L.marker([u.lat,u.lon], { icon: L.divIcon({ className:"", html:`<div style="background:#7b2cbf;color:white;border:2px solid white;border-radius:50%;width:27px;height:27px;text-align:center;line-height:23px;font-weight:bold">${i+1}</div>`, iconSize:[27,27], iconAnchor:[13,13] }) }).addTo(plannedRouteLayer).bindPopup(`<b>${i+1}. ${u.nome}</b><br>${u.bairro}`));
+    const bounds = L.geoJSON(route.geometry).getBounds();
+    map.fitBounds(bounds, { padding:[40,40] });
+    document.getElementById("results").innerHTML = `<div class="item" style="background:#f3eaff;font-weight:bold;color:#7b2cbf">Melhor sequência encontrada a partir de ${inicio.nome}<small>${(route.distance/1000).toFixed(1)} km de percurso estimado · otimizada por tempo de viagem</small></div>` + ordenadas.map((u,i) => `<div class="item"><span class="badge">${i+1}</span><b>${u.nome}</b><small>📍 ${u.bairro}</small></div>`).join("");
+  } catch (err) {
+    console.error(err);
+    alert(`${err.message || "Erro ao calcular o trajeto."} Verifique sua conexão e tente novamente.`);
+  } finally {
+    botao.disabled = false;
+    botao.textContent = "🚗 Sugerir melhor sequência";
+  }
+}
+
+function showResults(arr, titulo) {
+  const el = document.getElementById("results");
+  if (!arr.length) { 
+    el.innerHTML = `<div class="item" style="background:#fff3f3; color:#c00;">Nenhuma unidade encontrada.</div>`; 
+    return; 
+  }
+  
+  el.innerHTML = `<div class="item" style="background:#eef4ff; font-weight:bold; color:var(--primary);">${titulo} (${arr.length} encontradas)</div>` +
+    arr.map(u => `<div class="item" style="position:relative;">
+      <button class="btn-compare" onclick="compareUnit('${u.nome.replace(/'/g, "\\'")}')">🔗 Rota</button>
+      <span class="badge">${u.tipo}</span><b>${u.nome}</b>
+      <small>📍 ${u.bairro} | <b style="color:#e67e00">${u.dist.toFixed(2)} km (linha reta)</b></small>
+    </div>`).join("");
+}
+
+// FUNCIONALIDADES 2 e 3: Rota Real via OSRM + Tooltip
+window.compareUnit = function(nomeUnidade) {
+    if (!origin) return;
+    const target = DB_UNIDADES.find(u => u.nome === nomeUnidade);
+    if (!target) return;
+
+    // Limpa rotas anteriores para não embolar o mapa
+    clearCompareLines();
+    document.getElementById("btnClearCompare").style.display = "block";
+    document.getElementById("btnClearCompare").innerText = "⏳ Traçando rota...";
+
+    // URL da API OSRM (Open Source Routing Machine) - Gratuita e sem chave
+    const osrmUrl = `https://router.project-osrm.org/route/v1/driving/${origin.lon},${origin.lat};${target.lon},${target.lat}?overview=full&geometries=geojson`;
+
+    fetch(osrmUrl)
+        .then(res => res.json())
+        .then(data => {
+            if (data.code !== 'Ok') throw new Error("Rota não encontrada");
+            
+            const route = data.routes[0];
+            const distKm = (route.distance / 1000).toFixed(2);
+            
+            // Desenha a linha da rota no mapa
+            const coords = route.geometry.coordinates.map(c => [c[1], c[0]]);
+            const routeLine = L.polyline(coords, {color: '#1a4bb8', weight: 5, opacity: 0.8}).addTo(map);
+
+            // Tooltip na linha
+            routeLine.bindTooltip(`<b>${origin.nome}</b><br>⬇️ até ⬇️<br><b>${target.nome}</b>`, {sticky: true});
+
+            // Adiciona a etiqueta da distância no meio da linha
+            const midPoint = coords[Math.floor(coords.length / 2)];
+            const markerLabel = L.marker(midPoint, {
+                icon: L.divIcon({
+                    className: 'custom-distance-label',
+                    html: `<div style="background:white; padding:4px 8px; border-radius:12px; border:2px solid #1a4bb8; font-weight:bold; color:#1a4bb8; font-size:12px; white-space:nowrap; box-shadow: 0 2px 4px rgba(0,0,0,0.2);">🚗 ${distKm} km</div>`,
+                    iconSize: [80, 20],
+                    iconAnchor: [40, 10]
+                })
+            }).addTo(map);
+            
+            // Tooltip na etiqueta
+            markerLabel.bindTooltip(`De: ${origin.nome}<br>Para: ${target.nome}`, {direction: 'top'});
+
+            compareLines.push(routeLine);
+            compareLines.push(markerLabel);
+            
+            map.fitBounds(routeLine.getBounds(), { padding: [50, 50] });
+            
+            document.getElementById("btnClearCompare").innerText = "🧹 Limpar Rotas";
+        })
+        .catch(err => {
+            console.error(err);
+            alert("Erro ao buscar a rota. Verifique sua internet.");
+            document.getElementById("btnClearCompare").innerText = "🧹 Limpar Rotas";
+        });
+}
+
+function exportCSV() {
+  if (!origin) return alert("Escolha uma origem primeiro.");
+  const arr = rankingAll();
+  if (!arr) return;
+  
+  const csv = ["Nome;Tipo;Bairro;Distancia_km"]
+    .concat(arr.map(u => [u.nome, u.tipo, u.bairro, u.dist.toFixed(3).replace('.', ',')].join(";")))
+    .join("\n");
+    
+  const blob = new Blob(["\uFEFF"+csv], { type:"text/csv;charset=utf-8" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = `distancias_${origin.nome.replace(/\s+/g,"_")}.csv`;
+  a.click();
+}
+
+initMap();
+initUI();
+</script>
+</body>
+</html>
